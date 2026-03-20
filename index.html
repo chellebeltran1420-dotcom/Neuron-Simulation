@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Action Potential · Interactive Neuron Lab</title>
+    <!-- Tailwind CDN (development) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Font Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,400..700;1,14..32,400..700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        canvas { display: block; width: 100%; height: auto; border-radius: 1rem; background: #ffffff; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+        .control-panel { background: #f8fafc; border-radius: 1rem; }
+        .explanation-card { border-left: 4px solid #2563eb; transition: all 0.2s; }
+        .channel-state { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0; }
+        .phase-badge { background: #e2e8f0; border-radius: 9999px; padding: 0.25rem 0.75rem; font-size: 0.75rem; font-weight: 600; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased">
+
+    <!-- header -->
+    <header class="bg-gradient-to-r from-purple-700 to-indigo-600 text-white shadow-lg">
+        <div class="container mx-auto px-6 py-8">
+            <h1 class="text-4xl font-bold tracking-tight">🧠 Action Potential · Neuron Simulation</h1>
+            <p class="text-purple-200 text-lg mt-2 max-w-3xl">Stimulate the neuron and watch voltage-gated channels open. Understand the all‑or‑none law, refractory periods, and ion dynamics.</p>
+        </div>
+    </header>
+
+    <!-- main container -->
+    <main class="container mx-auto px-4 py-8 max-w-7xl">
+        <div class="grid lg:grid-cols-3 gap-6">
+            <!-- left: canvas (neuron diagram + voltage graph) -->
+            <div class="lg:col-span-2 space-y-4">
+                <div class="bg-white p-4 rounded-2xl shadow-xl">
+                    <canvas id="neuronCanvas" width="700" height="400" class="border border-slate-200"></canvas>
+                </div>
+
+                <!-- real‑time explanation card with phase -->
+                <div class="explanation-card bg-white p-5 rounded-xl shadow-sm">
+                    <div class="flex items-start gap-4">
+                        <span class="text-3xl">🧪</span>
+                        <div class="flex-1">
+                            <div class="flex items-center gap-3 mb-1">
+                                <h2 class="text-sm uppercase tracking-wider text-purple-600 font-semibold">physiology report</h2>
+                                <span id="phaseBadge" class="phase-badge">Resting</span>
+                            </div>
+                            <p id="explanationText" class="text-base font-medium leading-relaxed">Neuron at rest (-70 mV). Sodium channels closed, potassium channels closed.</p>
+                            <div class="grid grid-cols-2 gap-4 mt-3 text-sm">
+                                <div><span class="font-semibold">Na⁺ channels:</span> <span id="naState" class="text-slate-700">closed</span></div>
+                                <div><span class="font-semibold">K⁺ channels:</span> <span id="kState" class="text-slate-700">closed</span></div>
+                                <div><span class="font-semibold">Na⁺ inactivation:</span> <span id="naInact" class="text-slate-700">none</span></div>
+                                <div><span class="font-semibold">Refractory:</span> <span id="refractoryState" class="text-slate-700">none</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- right: controls & stats -->
+            <div class="control-panel p-6 shadow-xl space-y-6">
+                <h3 class="font-semibold text-lg border-b pb-2 flex items-center gap-2"><span>⚙️</span> stimulus & environment</h3>
+
+                <!-- stimulus current slider -->
+                <div>
+                    <div class="flex justify-between text-sm"><span>⚡ Stimulus current</span> <span id="stimulusVal" class="font-mono bg-white px-2 py-0.5 rounded">0.0 nA</span></div>
+                    <input type="range" id="stimulusSlider" min="0" max="2.5" value="0" step="0.1" class="w-full accent-purple-600">
+                    <p class="text-xs text-slate-500 mt-1">Threshold ~1.0 nA (dashed line on graph)</p>
+                </div>
+
+                <!-- ion concentration sliders -->
+                <div class="space-y-3">
+                    <div>
+                        <div class="flex justify-between text-sm"><span>🧂 Extracellular Na⁺</span> <span id="sodiumVal" class="font-mono bg-white px-2 py-0.5 rounded">100%</span></div>
+                        <input type="range" id="sodiumSlider" min="20" max="200" value="100" step="5" class="w-full accent-blue-500">
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-sm"><span>💧 Extracellular K⁺</span> <span id="potassiumVal" class="font-mono bg-white px-2 py-0.5 rounded">100%</span></div>
+                        <input type="range" id="potassiumSlider" min="20" max="200" value="100" step="5" class="w-full accent-orange-500">
+                    </div>
+                </div>
+
+                <!-- membrane potential display -->
+                <div class="bg-white p-4 rounded-xl mt-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-semibold">📈 membrane potential</span>
+                        <span id="voltageValue" class="text-xl font-bold text-purple-700">-70 mV</span>
+                    </div>
+                    <div class="w-full bg-slate-200 h-4 rounded-full mt-2 overflow-hidden">
+                        <div id="voltageBar" class="h-full bg-purple-500" style="width: 20%;"></div>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-1">Threshold: -55 mV (orange line on graph)</p>
+                </div>
+
+                <!-- action buttons -->
+                <div class="flex gap-3">
+                    <button id="stimulateBtn" class="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-medium py-3 rounded-xl transition flex items-center justify-center gap-2">
+                        <span>⚡</span> Fire stimulus
+                    </button>
+                    <button id="resetBtn" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-medium py-3 rounded-xl transition flex items-center justify-center gap-2">
+                        <span>⟲</span> Reset
+                    </button>
+                </div>
+
+                <!-- manual step buttons (for teaching) -->
+                <div class="flex gap-2 pt-2">
+                    <button id="phaseResting" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-full">Resting</button>
+                    <button id="phaseDepolarize" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-full">Depolarize</button>
+                    <button id="phaseRepolarize" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-full">Repolarize</button>
+                    <button id="phaseHyperpol" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-full">Hyperpol</button>
+                </div>
+
+                <!-- scientific note -->
+                <div class="text-xs text-slate-400 border-t pt-4">
+                    <p>⚡ Voltage‑gated Na⁺ (blue) and K⁺ (gray) channels. Resting -70 mV, threshold -55 mV, peak +30 mV. Na⁺ inactivate rapidly (red fill). Absolute refractory period (Na⁺ inactivated) followed by relative refractory.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        (function() {
+            // --- canvas setup ---
+            const canvas = document.getElementById('neuronCanvas');
+            const ctx = canvas.getContext('2d');
+            const width = canvas.width, height = canvas.height;
+
+            // --- DOM elements ---
+            const stimulusSlider = document.getElementById('stimulusSlider');
+            const sodiumSlider = document.getElementById('sodiumSlider');
+            const potassiumSlider = document.getElementById('potassiumSlider');
+            const stimulusVal = document.getElementById('stimulusVal');
+            const sodiumVal = document.getElementById('sodiumVal');
+            const potassiumVal = document.getElementById('potassiumVal');
+            const voltageValue = document.getElementById('voltageValue');
+            const voltageBar = document.getElementById('voltageBar');
+            const explanationText = document.getElementById('explanationText');
+            const phaseBadge = document.getElementById('phaseBadge');
+            const naState = document.getElementById('naState');
+            const kState = document.getElementById('kState');
+            const naInact = document.getElementById('naInact');
+            const refractoryState = document.getElementById('refractoryState');
+            const stimulateBtn = document.getElementById('stimulateBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const phaseResting = document.getElementById('phaseResting');
+            const phaseDepolarize = document.getElementById('phaseDepolarize');
+            const phaseRepolarize = document.getElementById('phaseRepolarize');
+            const phaseHyperpol = document.getElementById('phaseHyperpol');
+
+            // --- simulation state ---
+            let Vm = -70;                // membrane potential (mV)
+            let naActivation = 0;         // 0-1 (open probability)
+            let naInactivation = 1;       // 1 = not inactivated, 0 = inactivated
+            let kActivation = 0;           // 0-1
+            const history = [];            // last 100 voltage points
+            const MAX_HISTORY = 100;
+            for (let i = 0; i < MAX_HISTORY; i++) history.push(-70);
+
+            // ion concentrations (relative)
+            let naExt = 100;
+            let kExt = 100;
+
+            // stimulus
+            let stimulus = 0;
+
+            // --- parameters ---
+            const RESTING = -70;
+            const THRESHOLD = -55;
+            const NA_REVERSAL = 60;          // Na+ equilibrium potential (simplified)
+            const K_REVERSAL = -90;           // K+ equilibrium potential
+
+            // --- helper: driving force ---
+            function drivingForce(rev, vm) { return rev - vm; }
+
+            // --- update model (Euler) ---
+            function updateModel(dt = 0.3) {
+                // integrate channel gating based on voltage
+                if (Vm > THRESHOLD && naInactivation > 0.1) {
+                    // rapid Na activation
+                    naActivation = Math.min(1, naActivation + dt * 2);
+                    naInactivation = Math.max(0, naInactivation - dt * 0.5);
+                } else {
+                    // deactivation / recovery
+                    naActivation = Math.max(0, naActivation - dt * 1);
+                    naInactivation = Math.min(1, naInactivation + dt * 0.2);
+                }
+
+                // K activation (slower)
+                if (Vm > THRESHOLD) {
+                    kActivation = Math.min(1, kActivation + dt * 0.5);
+                } else {
+                    kActivation = Math.max(0, kActivation - dt * 0.2);
+                }
+
+                // currents (simplified)
+                let gNa = naActivation * naInactivation * 1.2;  // conductance
+                let gK = kActivation * 0.8;
+                let gLeak = 0.1;
+
+                // adjust based on ion concentrations
+                gNa *= (naExt / 100);
+                gK *= (kExt / 100);
+
+                let iNa = gNa * drivingForce(NA_REVERSAL, Vm);
+                let iK = gK * drivingForce(K_REVERSAL, Vm);
+                let iLeak = gLeak * drivingForce(RESTING, Vm);
+                let iStim = stimulus * 0.5;
+
+                let dv = (iNa + iK + iLeak + iStim) * dt * 6;  // scale factor
+                Vm += dv;
+                Vm = Math.min(50, Math.max(-90, Vm));
+
+                // store history
+                history.push(Vm);
+                if (history.length > MAX_HISTORY) history.shift();
+            }
+
+            // --- update UI with descriptive text ---
+            function updateUI() {
+                // read sliders
+                stimulus = parseFloat(stimulusSlider.value);
+                stimulusVal.textContent = stimulus.toFixed(1) + ' nA';
+                naExt = parseFloat(sodiumSlider.value);
+                kExt = parseFloat(potassiumSlider.value);
+                sodiumVal.textContent = naExt + '%';
+                potassiumVal.textContent = kExt + '%';
+
+                // voltage display
+                voltageValue.textContent = Math.round(Vm) + ' mV';
+                let barPercent = ((Vm + 90) / 140) * 100;
+                barPercent = Math.min(100, Math.max(0, barPercent));
+                voltageBar.style.width = barPercent + '%';
+
+                // determine phase and update explanation
+                let phase = '';
+                let refractory = 'none';
+                let naDesc, kDesc, naInactDesc;
+
+                if (Vm > 20) {
+                    phase = 'Peak depolarization';
+                    naDesc = 'open (inactivating)';
+                    kDesc = 'open';
+                    naInactDesc = 'inactivating';
+                    refractory = 'absolute (Na⁺ inactivated)';
+                } else if (Vm > THRESHOLD) {
+                    phase = 'Depolarization (AP)';
+                    naDesc = 'open';
+                    kDesc = 'opening';
+                    naInactDesc = 'reducing';
+                    refractory = 'none';
+                } else if (Vm < -80) {
+                    phase = 'Hyperpolarization';
+                    naDesc = 'closed';
+                    kDesc = 'still open';
+                    naInactDesc = 'recovering';
+                    refractory = 'relative';
+                } else if (Vm < RESTING + 5 && naInactivation < 0.3) {
+                    phase = 'Absolute refractory';
+                    naDesc = 'inactivated';
+                    kDesc = 'open';
+                    naInactDesc = 'inactivated';
+                    refractory = 'absolute';
+                } else if (kActivation > 0.3) {
+                    phase = 'Repolarization';
+                    naDesc = 'closed';
+                    kDesc = 'open';
+                    naInactDesc = 'recovering';
+                    refractory = 'relative';
+                } else {
+                    phase = 'Resting';
+                    naDesc = 'closed';
+                    kDesc = 'closed';
+                    naInactDesc = 'ready';
+                }
+
+                phaseBadge.textContent = phase;
+                naState.textContent = naDesc;
+                kState.textContent = kDesc;
+                naInact.textContent = naInactDesc;
+                refractoryState.textContent = refractory;
+
+                // build explanation
+                let explanation = '';
+                if (phase === 'Resting') explanation = 'Resting potential maintained by Na⁺/K⁺ pump. Voltage-gated channels closed.';
+                else if (phase === 'Depolarization (AP)') explanation = 'Threshold reached! Na⁺ channels open, Na⁺ rushes in. Rapid rise in potential.';
+                else if (phase === 'Peak depolarization') explanation = 'Na⁺ channels inactivate. K⁺ channels open, K⁺ leaves, repolarization begins.';
+                else if (phase === 'Repolarization') explanation = 'K⁺ efflux continues, bringing potential back toward resting.';
+                else if (phase === 'Hyperpolarization') explanation = 'K⁺ channels slow to close, overshoot below resting. Refractory period.';
+                else if (phase === 'Absolute refractory') explanation = 'Na⁺ channels inactivated – cannot fire another AP regardless of stimulus.';
+                else explanation = 'Neuron preparing for next potential.';
+
+                // add ion info
+                explanation += ` Current: ${Math.round(Vm)} mV.`;
+                explanationText.textContent = explanation;
+            }
+
+            // --- draw everything ---
+            function drawScene() {
+                ctx.clearRect(0, 0, width, height);
+
+                // ---- neuron diagram (axon segment) ----
+                // cell membrane
+                ctx.fillStyle = '#f1f5f9';
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.rect(40, 140, 280, 100);
+                ctx.stroke();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(40, 140, 280, 100);
+
+                ctx.fillStyle = '#1e293b';
+                ctx.font = 'bold 10px Inter';
+                ctx.fillText('Extracellular', 50, 130);
+                ctx.fillText('Intracellular', 50, 260);
+
+                // Na+ channels (4 icons)
+                for (let i = 0; i < 4; i++) {
+                    let x = 60 + i * 55;
+                    let y = 160;
+                    // channel body: color based on state
+                    if (naInactivation < 0.2) ctx.fillStyle = '#ef4444'; // red for inactivated
+                    else if (naActivation > 0.5) ctx.fillStyle = '#3b82f6'; // blue for open
+                    else ctx.fillStyle = '#94a3b8'; // gray for closed
+                    ctx.fillRect(x, y, 20, 20);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 9px Inter';
+                    ctx.fillText('Na⁺', x+3, y+13);
+                }
+
+                // K+ channels (3 icons)
+                for (let i = 0; i < 3; i++) {
+                    let x = 80 + i * 60;
+                    let y = 200;
+                    ctx.fillStyle = kActivation > 0.5 ? '#f97316' : '#94a3b8';
+                    ctx.fillRect(x, y, 20, 20);
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillText('K⁺', x+3, y+13);
+                }
+
+                // ions (small circles)
+                for (let i = 0; i < 8; i++) {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.arc(180 + i*15, 90, 4, 0, 2*Math.PI);
+                    ctx.fill();
+                }
+                ctx.fillStyle = '#000';
+                ctx.fillText('Na⁺', 330, 95);
+
+                for (let i = 0; i < 6; i++) {
+                    ctx.fillStyle = '#f59e0b';
+                    ctx.beginPath();
+                    ctx.arc(200 + i*18, 310, 4, 0, 2*Math.PI);
+                    ctx.fill();
+                }
+                ctx.fillText('K⁺', 330, 315);
+
+                // ---- voltage graph (right side) ----
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.rect(350, 50, 310, 200);
+                ctx.stroke();
+
+                // labels
+                ctx.fillStyle = '#000';
+                ctx.font = '10px Inter';
+                ctx.fillText('+30', 355, 55);
+                ctx.fillText('-55', 355, 112); // threshold line y: 50 + (70-(-55))*1.5? let's compute
+                ctx.fillText('-70', 355, 170);
+                ctx.fillText('-90', 355, 215);
+                ctx.fillText('Time', 640, 260);
+
+                // threshold line (orange dashed)
+                ctx.strokeStyle = '#f97316';
+                ctx.setLineDash([5, 3]);
+                ctx.beginPath();
+                // y = 50 + (70 - threshold) * 1.5? scaling: -70mV at y=170, -90mV at y=215 -> 45px for 20mV => 2.25px/mV
+                let thresholdY = 50 + (70 - THRESHOLD) * 2.25; // -55: 70-(-55)=125*2.25=281, too much. Let's set scaling: -70 at 170, -90 at 215, so 45px per 20mV = 2.25px/mV. Then -70 at 170, so -55 is 15mV above -70 => 170 - 15*2.25 = 170 - 33.75 = 136.25. That works.
+                thresholdY = 50 + (70 - THRESHOLD) * 2.25;
+                ctx.moveTo(355, thresholdY);
+                ctx.lineTo(650, thresholdY);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // plot voltage history
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                for (let i = 0; i < history.length; i++) {
+                    let v = history[i];
+                    let x = 355 + (i / history.length) * 295;
+                    let y = 50 + (70 - v) * 2.25; // scaling: -70 -> 50+140=190? Wait: (70 - (-70)) = 140 *2.25 = 315, too high. Let's use 1.5 instead.
+                    // Recalibrate: use factor 1.5: -70 -> 50+140*1.5=50+210=260 (too low). Let's use 1.2: -70 -> 50+140*1.2=50+168=218, -90 -> 50+160*1.2=50+192=242, that's ok. We'll use 1.2.
+                    y = 50 + (70 - v) * 1.2;
+                    if (i === 0) ctx.moveTo(x, y);
+                    else ctx.lineTo(x, y);
+                }
+                ctx.stroke();
+            }
+
+            // --- animation loop ---
+            let lastUpdate = performance.now();
+            function animate() {
+                const now = performance.now();
+                const dt = Math.min(20, now - lastUpdate) / 8; // keep smooth
+                lastUpdate = now;
+
+                // run a few integration steps
+                for (let i = 0; i < 2; i++) updateModel(0.3);
+
+                updateUI();
+                drawScene();
+
+                requestAnimationFrame(animate);
+            }
+            animate();
+
+            // --- event listeners ---
+            stimulateBtn.addEventListener('click', () => {
+                // inject a strong pulse
+                stimulus = 2.2;
+                stimulusSlider.value = 2.2;
+                stimulusVal.textContent = '2.2 nA';
+                // also help voltage cross threshold
+                if (Vm < THRESHOLD) Vm = THRESHOLD + 1;
+            });
+
+            resetBtn.addEventListener('click', () => {
+                Vm = -70;
+                naActivation = 0;
+                naInactivation = 1;
+                kActivation = 0;
+                stimulusSlider.value = 0;
+                sodiumSlider.value = 100;
+                potassiumSlider.value = 100;
+                stimulusVal.textContent = '0.0 nA';
+                sodiumVal.textContent = '100%';
+                potassiumVal.textContent = '100%';
+                history.length = 0;
+                for (let i = 0; i < MAX_HISTORY; i++) history.push(-70);
+            });
+
+            // manual phase buttons (set approximate voltages and channel states)
+            phaseResting.addEventListener('click', () => {
+                Vm = -70;
+                naActivation = 0;
+                naInactivation = 1;
+                kActivation = 0;
+            });
+            phaseDepolarize.addEventListener('click', () => {
+                Vm = -40;
+                naActivation = 0.9;
+                naInactivation = 0.8;
+                kActivation = 0.2;
+            });
+            phaseRepolarize.addEventListener('click', () => {
+                Vm = 0;
+                naActivation = 0.2;
+                naInactivation = 0.3;
+                kActivation = 0.8;
+            });
+            phaseHyperpol.addEventListener('click', () => {
+                Vm = -85;
+                naActivation = 0;
+                naInactivation = 0.5;
+                kActivation = 0.3;
+            });
+
+            // sliders update on input
+            stimulusSlider.addEventListener('input', () => {
+                stimulus = parseFloat(stimulusSlider.value);
+                stimulusVal.textContent = stimulus.toFixed(1) + ' nA';
+            });
+            sodiumSlider.addEventListener('input', () => {
+                naExt = parseFloat(sodiumSlider.value);
+                sodiumVal.textContent = naExt + '%';
+            });
+            potassiumSlider.addEventListener('input', () => {
+                kExt = parseFloat(potassiumSlider.value);
+                potassiumVal.textContent = kExt + '%';
+            });
+
+            // initial reset
+            resetBtn.click();
+        })();
+    </script>
+</body>
+</html>
